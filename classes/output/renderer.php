@@ -24,7 +24,6 @@
 
 namespace auth_enrolkey\output;
 
-
 defined('MOODLE_INTERNAL') || die;
 
 use auth_enrolkey\table\enrolkey_available_table;

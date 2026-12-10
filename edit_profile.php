@@ -23,7 +23,6 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-
 use auth_enrolkey\form\enrolkey_profile_form;
 use auth_enrolkey\persistent\enrolkey_profile_mapping;
 
