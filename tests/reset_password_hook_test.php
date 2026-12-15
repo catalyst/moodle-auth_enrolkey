@@ -42,6 +42,11 @@ final class reset_password_hook_test extends advanced_testcase {
         global $DB;
         $this->resetAfterTest(true);
 
+        // Moodle 5.3 uses the session manager to control cookie support.
+        if (method_exists(\core\session\manager::class, 'set_cookies_supported')) {
+            \core\session\manager::set_cookies_supported(false);
+        }
+
         // Create a user who signs into the site with enrolkey.
         $enrolkey = get_auth_plugin('enrolkey');
 

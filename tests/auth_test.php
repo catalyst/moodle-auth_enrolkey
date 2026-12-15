@@ -40,6 +40,16 @@ require_once($CFG->dirroot . '/user/profile/lib.php');
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class auth_test extends \advanced_testcase {
+    protected function setUp(): void {
+        parent::setUp();
+        $this->resetAfterTest(true);
+
+        // Moodle 5.3 uses the session manager to control cookie support.
+        if (method_exists(\core\session\manager::class, 'set_cookies_supported')) {
+            \core\session\manager::set_cookies_supported(false);
+        }
+    }
+
     /**
      * Test test_auth_enrolkey()
      *
