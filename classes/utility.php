@@ -119,16 +119,35 @@ class utility {
      */
     public static function get_enrol_plugins(moodle_database $db, string $enrolkey): array {
         // Password is the Enrolment key that is specified in the Self enrolment instance.
-        $enrolplugins = $db->get_records('enrol', ['enrol' => 'self', 'password' => $enrolkey]);
+        // The key must match exactly, as in enrol_self. A plain SQL '=' follows the column collation, which on
+        // MySQL and MariaDB usually ignores case and trailing spaces: "key" would also match "KEY" and "key ".
+        // So the query only narrows the candidates, and the comparison in PHP decides.
+        $enrolplugins = array_filter(
+            $db->get_records('enrol', ['enrol' => 'self', 'password' => $enrolkey]),
+            function ($instance) use ($enrolkey) {
+                return $instance->password === $enrolkey;
+            }
+        );
 
-        return array_merge($enrolplugins, $db->get_records_sql("
+        // Several groups of a course can match the query. Read every row, so that the exact one is not dropped
+        // in favour of another row of the same enrolment instance.
+        $rs = $db->get_recordset_sql("
                 SELECT e.*, g.enrolmentkey
                   FROM {groups} g
                   JOIN {enrol} e ON e.courseid = g.courseid
                                 AND e.enrol = 'self'
                                 AND e.customint1 = 1
                  WHERE g.enrolmentkey = ?
-            ", [$enrolkey]));
+            ", [$enrolkey]);
+        $groupplugins = [];
+        foreach ($rs as $instance) {
+            if ($instance->enrolmentkey === $enrolkey) {
+                $groupplugins[$instance->id] = $instance;
+            }
+        }
+        $rs->close();
+
+        return array_merge($enrolplugins, $groupplugins);
     }
 
     /**
