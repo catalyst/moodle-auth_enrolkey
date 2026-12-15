@@ -123,9 +123,12 @@ class enrolkey_signup_form extends \login_signup_form {
 
         $errors = parent::validation($data, $files);
 
+        // A key that only consists of whitespace counts as no key. Database collations that pad with spaces would
+        // otherwise match it against self enrolment instances that have an empty key. The lookup uses the key as
+        // entered, as the enrolment does later on.
         $signuptoken = $data['signup_token'];
 
-        if ($signuptoken !== '') {
+        if (trim($signuptoken) !== '') {
             // For any case where the token is populated, perform a lookup.
             $tokenisvalid = $this->check_database_for_signuptoken($signuptoken);
 
