@@ -349,16 +349,6 @@ class auth_plugin_enrolkey extends auth_plugin_base {
      * @return array
      */
     private function get_enrol_plugins(moodle_database $db, string $enrolkey): array {
-        // Password is the Enrolment key that is specified in the Self enrolment instance.
-        $enrolplugins = $db->get_records('enrol', ['enrol' => 'self', 'password' => $enrolkey]);
-
-        return array_merge($enrolplugins, $db->get_records_sql("
-                SELECT e.*, g.enrolmentkey
-                  FROM {groups} g
-                  JOIN {enrol} e ON e.courseid = g.courseid
-                                AND e.enrol = 'self'
-                                AND e.customint1 = 1
-                 WHERE g.enrolmentkey = ?
-            ", [$enrolkey]));
+        return utility::get_enrol_plugins($db, $enrolkey);
     }
 }

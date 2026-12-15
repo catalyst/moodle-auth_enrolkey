@@ -172,34 +172,16 @@ class unsuspend_form extends \moodleform {
     private function check_database_for_signuptoken($token) {
         global $DB;
 
-        $selfenrolinstance = false;
-
-        $instances = $DB->get_records('enrol', ['password' => $token, 'enrol' => 'self']);
-
-        // There may be more than one enrolment instance configured with various dates to check against.
-        foreach ($instances as $instance) {
+        // Course and group keys, compared exactly. There may be more than one enrolment instance configured with
+        // various dates to check against.
+        foreach (utility::get_enrol_plugins($DB, (string) $token) as $instance) {
             // There may be things that prevent self enrol, such as requiring a capability, or full course.
             // This should not be a blocker to account creation. The creation should pass, then report the error.
             if ($instance->status == ENROL_INSTANCE_ENABLED) {
-                $selfenrolinstance = true;
+                return true;
             }
         }
 
-        // Lookup group enrol keys.
-        $instances = $DB->get_records_sql("
-                    SELECT e.*
-                      FROM {groups} g
-                      JOIN {enrol} e ON e.courseid = g.courseid
-                                    AND e.enrol = 'self'
-                                    AND e.customint1 = 1
-                     WHERE g.enrolmentkey = ?
-            ", [$token]);
-        foreach ($instances as $instance) {
-            if ($instance->status == ENROL_INSTANCE_ENABLED) {
-                $selfenrolinstance = true;
-            }
-        }
-
-        return $selfenrolinstance;
+        return false;
     }
 }
