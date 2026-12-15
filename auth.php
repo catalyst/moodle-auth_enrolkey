@@ -203,18 +203,23 @@ class auth_plugin_enrolkey extends auth_plugin_base {
             return;
         }
 
+        // Enrolment errors, for example a full course or an enrolment that has not started yet.
+        $errormessages = [];
+        foreach ($errors as $courseid => $errmsg) {
+            $course = get_course($courseid);
+            $errormessages[] = get_string('errorenrolling', 'auth_enrolkey', ['course' => $course->fullname, 'err' => $errmsg]);
+        }
+
         // Confirmation is required whether or not the key matched a course. Otherwise a signup without a key
-        // (key not required) would leave the unconfirmed user logged in.
+        // (key not required) or with a key whose enrolment failed would leave the unconfirmed user logged in.
+        // The confirmation page ends the session, so it shows the enrolment errors itself.
         if ($user->confirmed === 0 && $user->policyagreed === 0) {
-            $this->email_confirmation($user->email);
+            $this->email_confirmation($user->email, $errormessages);
         }
 
         // If there were errors detected, output on target page.
-        foreach ($errors as $courseid => $errmsg) {
-            $course = get_course($courseid);
-            \core\notification::error(
-                get_string('errorenrolling', 'auth_enrolkey', ['course' => $course->fullname, 'err' => $errmsg])
-            );
+        foreach ($errormessages as $message) {
+            \core\notification::error($message);
         }
 
         // New Enrolkey hook, if configured will redirect the user based on the enrolkey used.
@@ -329,9 +334,10 @@ class auth_plugin_enrolkey extends auth_plugin_base {
      * Returns user to a logout page with notice for email confirmation.
      *
      * @param string $email
+     * @param string[] $errormessages Enrolment errors to show on the page.
      * @throws coding_exception
      */
-    protected function email_confirmation(string $email = '') {
+    protected function email_confirmation(string $email = '', array $errormessages = []) {
         global $PAGE, $OUTPUT, $CFG, $USER;
         require_logout();
         $emailconfirm = get_string('emailconfirm');
@@ -339,6 +345,9 @@ class auth_plugin_enrolkey extends auth_plugin_base {
         $PAGE->set_title($emailconfirm);
         $PAGE->set_heading($PAGE->course->fullname);
         echo $OUTPUT->header();
+        foreach ($errormessages as $message) {
+            echo $OUTPUT->notification($message, \core\output\notification::NOTIFY_ERROR);
+        }
         $email = $USER->email ?? $email;
         notice(get_string('emailconfirmsent', '', $email), "$CFG->wwwroot/index.php");
     }

@@ -252,21 +252,74 @@ final class utility_test extends \advanced_testcase {
         $user->password = 'Passw0rd!Passw0rd!';
         $user->signup_token = '';
 
-        // The confirmation page ends the request, so the test replaces it with an exception.
-        $auth = new class extends \auth_plugin_enrolkey {
-            protected function email_confirmation(string $email = '') {
-                throw new \coding_exception('confirmation page shown');
-            }
-        };
-
         try {
-            $auth->user_signup($user, true);
+            $this->signup_until_confirmation($user);
             $this->fail('The confirmation page was not shown');
         } catch (\coding_exception $e) {
             $this->assertStringContainsString('confirmation page shown', $e->getMessage());
+            $this->assertSame('', $e->debuginfo);
         } finally {
             $sink->close();
         }
+    }
+
+    /**
+     * If the key is valid but the enrolment fails, the confirmation page shows the enrolment error.
+     *
+     * The confirmation page ends the session, so a notification for the next page would be lost.
+     *
+     * @covers \auth_plugin_enrolkey::user_signup
+     */
+    public function test_confirmation_page_shows_enrolment_errors(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        if (method_exists(\core\session\manager::class, 'set_cookies_supported')) {
+            \core\session\manager::set_cookies_supported(false);
+        }
+        set_config('registerauth', 'enrolkey');
+        set_config('tokenrequired', 1, 'auth_enrolkey');
+        set_config('emailconfirmation', 1, 'auth_enrolkey');
+        $sink = $this->redirectEmails();
+
+        // The key is valid, but the enrolment has not started yet.
+        $course = $this->getDataGenerator()->create_course(['fullname' => 'Later course']);
+        $instance = $this->set_self_enrol_key($course, 'key_1');
+        $instance->enrolstartdate = time() + DAYSECS;
+        $DB->update_record('enrol', $instance);
+
+        $user = $this->getDataGenerator()->create_user();
+        $DB->delete_records('user', ['id' => $user->id]);
+        unset($user->id);
+        $user->password = 'Passw0rd!Passw0rd!';
+        $user->signup_token = 'key_1';
+
+        try {
+            $this->signup_until_confirmation($user);
+            $this->fail('The confirmation page was not shown');
+        } catch (\coding_exception $e) {
+            $this->assertStringContainsString('confirmation page shown', $e->getMessage());
+            $this->assertStringContainsString('Later course', $e->debuginfo);
+        } finally {
+            $sink->close();
+        }
+    }
+
+    /**
+     * Signs the user up with notification on, up to the email confirmation page.
+     *
+     * The confirmation page ends the request, so it is replaced by an exception. Its debug info has the
+     * enrolment errors shown on the page, one per line.
+     *
+     * @param \stdClass $user The user to sign up.
+     */
+    private function signup_until_confirmation(\stdClass $user): void {
+        $auth = new class extends \auth_plugin_enrolkey {
+            protected function email_confirmation(string $email = '', array $errormessages = []) {
+                throw new \coding_exception('confirmation page shown', implode("\n", $errormessages));
+            }
+        };
+        $auth->user_signup($user, true);
     }
 
     /**
