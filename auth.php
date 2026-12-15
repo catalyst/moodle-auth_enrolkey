@@ -203,7 +203,9 @@ class auth_plugin_enrolkey extends auth_plugin_base {
             return;
         }
 
-        if (!empty($availableenrolids) && $user->confirmed === 0 && $user->policyagreed === 0) {
+        // Confirmation is required whether or not the key matched a course. Otherwise a signup without a key
+        // (key not required) would leave the unconfirmed user logged in.
+        if ($user->confirmed === 0 && $user->policyagreed === 0) {
             $this->email_confirmation($user->email);
         }
 
@@ -329,7 +331,7 @@ class auth_plugin_enrolkey extends auth_plugin_base {
      * @param string $email
      * @throws coding_exception
      */
-    private function email_confirmation(string $email = '') {
+    protected function email_confirmation(string $email = '') {
         global $PAGE, $OUTPUT, $CFG, $USER;
         require_logout();
         $emailconfirm = get_string('emailconfirm');

@@ -224,4 +224,110 @@ final class utility_test extends \advanced_testcase {
         $errors = $form->validation($data + ['signup_token' => ' '], []);
         $this->assertArrayNotHasKey('signup_token', $errors);
     }
+
+    /**
+     * With email confirmation required, the confirmation page is shown even if the key matched no course.
+     *
+     * Before, the page was only shown if the user was enrolled somewhere. A signup without a key (key not
+     * required) or with a key whose enrolment failed left the unconfirmed user logged in.
+     *
+     * @covers \auth_plugin_enrolkey::user_signup
+     */
+    public function test_signup_without_course_requires_confirmation(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        if (method_exists(\core\session\manager::class, 'set_cookies_supported')) {
+            \core\session\manager::set_cookies_supported(false);
+        }
+        set_config('registerauth', 'enrolkey');
+        set_config('tokenrequired', 0, 'auth_enrolkey');
+        set_config('emailconfirmation', 1, 'auth_enrolkey');
+        $sink = $this->redirectEmails();
+
+        // The generator inserts the user, user_signup() must insert it itself.
+        $user = $this->getDataGenerator()->create_user();
+        $DB->delete_records('user', ['id' => $user->id]);
+        unset($user->id);
+        $user->password = 'Passw0rd!Passw0rd!';
+        $user->signup_token = '';
+
+        // The confirmation page ends the request, so the test replaces it with an exception.
+        $auth = new class extends \auth_plugin_enrolkey {
+            protected function email_confirmation(string $email = '') {
+                throw new \coding_exception('confirmation page shown');
+            }
+        };
+
+        try {
+            $auth->user_signup($user, true);
+            $this->fail('The confirmation page was not shown');
+        } catch (\coding_exception $e) {
+            $this->assertStringContainsString('confirmation page shown', $e->getMessage());
+        } finally {
+            $sink->close();
+        }
+    }
+
+    /**
+     * Unsuspending an account always requires a key. A blank key gives a validation error.
+     *
+     * @covers \auth_enrolkey\form\unsuspend_form::validation
+     */
+    public function test_unsuspend_form_rejects_blank_key(): void {
+        $this->resetAfterTest();
+
+        $form = new \auth_enrolkey\form\unsuspend_form();
+        $data = [
+            'username' => 'blankkey',
+            'password' => 'Passw0rd!Passw0rd!',
+            'email' => 'blankkey@example.com',
+            'email2' => 'blankkey@example.com',
+        ];
+
+        foreach (['', ' ', "  \t "] as $token) {
+            $errors = $form->validation($data + ['signup_token' => $token], []);
+            $this->assertSame(get_string('signup_missing', 'auth_enrolkey'), $errors['signup_token'] ?? null);
+        }
+    }
+
+    /**
+     * The forms look the key up as entered, like the enrolment after them.
+     *
+     * A key that only matches after trimming would pass the form, but the enrolment would not find it. The
+     * account would be created or unsuspended without enrolment.
+     *
+     * @covers \auth_enrolkey\form\enrolkey_signup_form::validation
+     * @covers \auth_enrolkey\form\unsuspend_form::validation
+     */
+    public function test_forms_check_the_key_as_entered(): void {
+        $this->resetAfterTest();
+        set_config('registerauth', 'enrolkey');
+        set_config('tokenrequired', 1, 'auth_enrolkey');
+        set_config('recaptcha', 0, 'auth_enrolkey');
+
+        $course = $this->getDataGenerator()->create_course();
+        $this->set_self_enrol_key($course, 'key_1');
+
+        $data = [
+            'username' => 'spacedkey',
+            'password' => 'Passw0rd!Passw0rd!',
+            'email' => 'spacedkey@example.com',
+            'email2' => 'spacedkey@example.com',
+            'firstname' => 'Spaced',
+            'lastname' => 'Key',
+            'city' => 'Berlin',
+            'country' => 'DE',
+        ];
+        $invalid = get_string('signup_token_invalid', 'auth_enrolkey');
+
+        $signup = new \auth_enrolkey\form\enrolkey_signup_form(null, null, 'post', '', ['autocomplete' => 'on']);
+        $this->assertArrayNotHasKey('signup_token', $signup->validation($data + ['signup_token' => 'key_1'], []));
+        $errors = $signup->validation($data + ['signup_token' => ' key_1'], []);
+        $this->assertSame($invalid, $errors['signup_token'] ?? null);
+
+        $unsuspend = new \auth_enrolkey\form\unsuspend_form();
+        $errors = $unsuspend->validation($data + ['signup_token' => ' key_1'], []);
+        $this->assertSame($invalid, $errors['signup_token'] ?? null);
+    }
 }

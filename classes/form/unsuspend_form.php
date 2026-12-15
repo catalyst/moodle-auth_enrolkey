@@ -108,11 +108,12 @@ class unsuspend_form extends \moodleform {
         $errors = parent::validation($data, $files);
 
         // A key that only consists of whitespace counts as no key. Database collations that pad with spaces would
-        // otherwise match it against self enrolment instances that have an empty key.
-        $signuptoken = trim($data['signup_token']);
+        // otherwise match it against self enrolment instances that have an empty key. The lookup uses the key as
+        // entered, as the enrolment does later on.
+        $signuptoken = $data['signup_token'];
         $tokenisvalid = false;
 
-        if ($signuptoken !== '') {
+        if (trim($signuptoken) !== '') {
             // For any case where the token is populated, perform a lookup.
             $tokenisvalid = $this->check_database_for_signuptoken($signuptoken);
 
@@ -120,10 +121,8 @@ class unsuspend_form extends \moodleform {
                 $errors['signup_token'] = get_string('signup_token_invalid', 'auth_enrolkey');
             }
         } else {
-            // The form submission is an empty string, double check if the token is required.
-            if ($this->signup_token_required()) {
-                $errors['signup_token'] = get_string('signup_missing', 'auth_enrolkey');
-            }
+            // Unsuspending an account always requires a key.
+            $errors['signup_token'] = get_string('signup_missing', 'auth_enrolkey');
         }
 
         // This is the check to un-suspend users. This user must exist, be suspended, and not deleted.
